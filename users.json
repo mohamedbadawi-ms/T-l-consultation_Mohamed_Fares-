@@ -1,0 +1,48 @@
+[
+  {
+    "id": 1,
+    "nom": "Dupont",
+    "prenom": "Jean",
+    "email": "patient@test.com",
+    "password": "1234",
+    "role": "patient"
+  },
+  {
+    "id": 2,
+    "nom": "Martin",
+    "prenom": "Sophie",
+    "email": "medecin@test.com",
+    "password": "1234",
+    "role": "medecin",
+    "specialite": "Cardiologie"
+  },
+  {
+    "id": 3,
+    "nom": "Bernard",
+    "prenom": "Paul",
+    "email": "medecin2@test.com",
+    "password": "1234",
+    "role": "medecin",
+    "specialite": "Médecine générale"
+  },
+  {
+    "id": 4,
+    "nom": "Ferhab",
+    "prenom": "Mares",
+    "email": "mares.ferhab@gmail.com",
+    "password": "mares123",
+    "role": "medecin",
+    "specialite": "Gynécologie"
+  },
+  {
+    "id": 5,
+    "nom": "Prado",
+    "prenom": "Miguel ",
+    "email": "miguelprado@gmail.com",
+    "password": "prado123",
+    "role": "medecin",
+    "specialite": "Procureur ",
+    "twoFactorSecret": "N4RWEN3OFRFDQ6DSIRTDSI2MHRPHA2JP",
+    "twoFactorEnabled": true
+  }
+]

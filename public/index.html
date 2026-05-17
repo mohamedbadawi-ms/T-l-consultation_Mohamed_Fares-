@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Badawi&Co — Connexion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- login-wrapper = conteneur plein écran centré (défini dans style.css) -->
+  <div class="login-wrapper">
+    <div class="login-box">
+
+      <!-- Logo / en-tête de la plateforme -->
+      <div class="logo">
+        <h1>BADAWI<span>&Co</span></h1>
+        <p>Consultation & Télémédecine</p>
+      </div>
+
+      <!-- Onglets pour basculer entre Connexion et Inscription
+           onclick="showTab('login')" appelle la fonction JavaScript showTab()
+           qui affiche/cache les formulaires correspondants -->
+      <div class="tabs">
+        <div class="tab active" id="tab-login" onclick="showTab('login')">Connexion</div>
+        <div class="tab" id="tab-register" onclick="showTab('register')">Inscription</div>
+      </div>
+
+      <!-- Zone d'affichage des messages d'erreur ou de succès
+           Cachée par défaut (display:none), affichée par showAlert() -->
+      <div id="alert" class="alert" style="display:none"></div>
+
+      <!-- ================================================
+           FORMULAIRE 1 : Connexion (email + mot de passe)
+           Affiché par défaut
+           ================================================ -->
+      <div id="form-login">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="login-email" placeholder="exemple@email.com">
+        </div>
+        <div class="form-group">
+          <label>Mot de passe</label>
+          <input type="password" id="login-password" placeholder="••••••••">
+        </div>
+        <!-- onclick appelle login() qui envoie les identifiants au serveur via fetch('/api/login') -->
+        <button class="btn btn-primary" onclick="login()">Se connecter</button>
+        <p style="text-align:center; margin-top:16px; font-size:0.8rem; color:#555555">
+          Comptes test : patient@test.com / medecin@test.com (mdp : 1234)
+        </p>
+      </div>
+
+      <!-- ================================================
+           FORMULAIRE 2 : Code 2FA
+           Affiché uniquement si l'utilisateur a activé le 2FA
+           Le flux est : login() réussit → twoFactorEnabled = true
+           → ce formulaire remplace le formulaire de connexion
+           ================================================ -->
+      <div id="form-2fa" style="display:none">
+        <p style="color:#888; font-size:0.85rem; margin-bottom:16px; text-align:center">
+          Entrez le code à 6 chiffres de Google Authenticator
+        </p>
+        <div class="form-group">
+          <label>Code 2FA</label>
+          <!-- maxlength="6" limite la saisie à 6 caractères -->
+          <!-- letter-spacing donne l'effet "cases séparées" visuel -->
+          <input type="text" id="code-2fa" placeholder="000000" maxlength="6" 
+                 style="text-align:center; font-size:1.5rem; letter-spacing:8px">
+        </div>
+        <!-- verify2FA() envoie le code à /api/2fa/verify-login -->
+        <button class="btn btn-primary" onclick="verify2FA()">Vérifier</button>
+      </div>
+
+      <!-- ================================================
+           FORMULAIRE 3 : Inscription
+           Caché par défaut, affiché via showTab('register')
+           ================================================ -->
+      <div id="form-register" style="display:none">
+        <div class="form-group">
+          <label>Rôle</label>
+          <!-- onchange appelle toggleSpecialite() qui affiche/cache
+               le champ spécialité selon le rôle choisi -->
+          <select id="reg-role" onchange="toggleSpecialite()">
+            <option value="patient">Patient</option>
+            <option value="medecin">Médecin</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Prénom</label>
+          <input type="text" id="reg-prenom" placeholder="Votre prénom">
+        </div>
+        <div class="form-group">
+          <label>Nom</label>
+          <input type="text" id="reg-nom" placeholder="Votre nom">
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="reg-email" placeholder="exemple@email.com">
+        </div>
+        <div class="form-group">
+          <label>Mot de passe</label>
+          <input type="password" id="reg-password" placeholder="••••••••">
+        </div>
+        <!-- Champ spécialité — visible uniquement si rôle = médecin -->
+        <div class="form-group" id="specialite-group" style="display:none">
+          <label>Spécialité</label>
+          <input type="text" id="reg-specialite" placeholder="Ex: Cardiologie">
+        </div>
+        <!-- register() crée le compte puis génère automatiquement le QR code 2FA -->
+        <button class="btn btn-primary" onclick="register()">Créer mon compte</button>
+      </div>
+
+      <!-- ================================================
+           FORMULAIRE 4 : QR Code 2FA
+           Affiché automatiquement après une inscription réussie
+           L'utilisateur doit scanner ce QR code avec Google Authenticator
+           puis entrer le code généré pour activer le 2FA
+           ================================================ -->
+      <div id="form-qrcode" style="display:none">
+        <p style="color:#888; font-size:0.85rem; margin-bottom:16px; text-align:center">
+          Scannez ce QR code avec <strong style="color:#fff">Google Authenticator</strong>
+        </p>
+        <div style="text-align:center; margin-bottom:16px">
+          <!-- src rempli dynamiquement par register() avec le QR code en base64
+               Le QR code encode l'URL otpauth:// qui contient le secret TOTP -->
+          <img id="qr-code-img" src="" alt="QR Code 2FA" style="width:200px; border-radius:8px">
+        </div>
+        <p style="color:#555; font-size:0.78rem; text-align:center; margin-bottom:16px">
+          Après le scan, entrez le code à 6 chiffres pour activer le 2FA
+        </p>
+        <div class="form-group">
+          <label>Code de vérification</label>
+          <input type="text" id="setup-2fa-code" placeholder="000000" maxlength="6"
+                 style="text-align:center; font-size:1.5rem; letter-spacing:8px">
+        </div>
+        <!-- confirmSetup2FA() envoie le code à /api/2fa/verify-setup
+             Si correct, le 2FA est activé dans users.json -->
+        <button class="btn btn-primary" onclick="confirmSetup2FA()">Activer le 2FA</button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // Stocke temporairement l'utilisateur entre l'étape 1 (email/mdp)
+    // et l'étape 2 (code 2FA) — car on ne peut pas encore le mettre
+    // dans sessionStorage (pas encore authentifié complètement)
+    let pendingUser = null;
+
+    // ---- Affiche l'onglet sélectionné (Connexion ou Inscription) ----
+    function showTab(tab) {
+      // Affiche le bon formulaire selon l'onglet cliqué
+      document.getElementById('form-login').style.display = tab === 'login' ? 'block' : 'none';
+      document.getElementById('form-register').style.display = tab === 'register' ? 'block' : 'none';
+      // Cache toujours les formulaires 2FA quand on change d'onglet
+      document.getElementById('form-2fa').style.display = 'none';
+      document.getElementById('form-qrcode').style.display = 'none';
+      // Met à jour l'apparence des onglets (actif/inactif)
+      document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+      document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+      hideAlert();
+    }
+
+    // ---- Affiche/cache le champ spécialité selon le rôle choisi ----
+    function toggleSpecialite() {
+      const role = document.getElementById('reg-role').value;
+      document.getElementById('specialite-group').style.display = role === 'medecin' ? 'block' : 'none';
+    }
+
+    // ---- Affiche un message d'alerte (erreur en rouge, succès en vert) ----
+    function showAlert(msg, type) {
+      const el = document.getElementById('alert');
+      el.textContent = msg;
+      el.className = `alert alert-${type}`; // alert-error ou alert-success
+      el.style.display = 'block';
+    }
+
+    function hideAlert() {
+      document.getElementById('alert').style.display = 'none';
+    }
+
+    // ============================================================
+    // CONNEXION — Étape 1 : vérification email + mot de passe
+    // ============================================================
+    async function login() {
+      const email = document.getElementById('login-email').value;
+      const password = document.getElementById('login-password').value;
+
+      try {
+        // Envoie les identifiants au serveur via une requête POST
+        // fetch() est l'API moderne pour faire des requêtes HTTP en JavaScript
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showAlert(data.error, 'error');
+          return;
+        }
+
+        // Le serveur retourne l'utilisateur avec twoFactorEnabled
+        if (data.user.twoFactorEnabled) {
+          // 2FA activé → stocke l'utilisateur temporairement
+          // et affiche le formulaire de saisie du code
+          pendingUser = data.user;
+          document.getElementById('form-login').style.display = 'none';
+          document.getElementById('form-2fa').style.display = 'block';
+          hideAlert();
+        } else {
+          // Pas de 2FA → connexion directe
+          // sessionStorage = mémoire du navigateur, effacée à la fermeture de l'onglet
+          sessionStorage.setItem('user', JSON.stringify(data.user));
+          redirect(data.user.role);
+        }
+      } catch (e) {
+        showAlert('Erreur de connexion au serveur', 'error');
+      }
+    }
+
+    // ============================================================
+    // CONNEXION — Étape 2 : vérification du code TOTP (2FA)
+    // ============================================================
+    async function verify2FA() {
+      const code = document.getElementById('code-2fa').value;
+
+      try {
+        // Envoie le code 2FA et l'ID de l'utilisateur en attente
+        const res = await fetch('/api/2fa/verify-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: pendingUser.id, code })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showAlert(data.error, 'error');
+          return;
+        }
+
+        // Code correct → connexion complète
+        sessionStorage.setItem('user', JSON.stringify(pendingUser));
+        redirect(pendingUser.role);
+      } catch (e) {
+        showAlert('Erreur de vérification', 'error');
+      }
+    }
+
+    // ============================================================
+    // INSCRIPTION — Crée le compte puis génère le QR code 2FA
+    // ============================================================
+    async function register() {
+      const body = {
+        role: document.getElementById('reg-role').value,
+        prenom: document.getElementById('reg-prenom').value,
+        nom: document.getElementById('reg-nom').value,
+        email: document.getElementById('reg-email').value,
+        password: document.getElementById('reg-password').value,
+        specialite: document.getElementById('reg-specialite').value,
+      };
+
+      try {
+        // Étape 1 — Crée le compte via /api/register
+        const res = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showAlert(data.error, 'error');
+          return;
+        }
+
+        // Étape 2 — Génère le secret TOTP et le QR code pour ce nouvel utilisateur
+        // Le serveur utilise speakeasy pour générer le secret
+        // et qrcode pour encoder l'URL otpauth:// en image base64
+        const qrRes = await fetch('/api/2fa/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: data.user.id })
+        });
+        const qrData = await qrRes.json();
+
+        pendingUser = data.user;
+
+        // Affiche le QR code — l'image est encodée en base64 (data:image/png;base64,...)
+        document.getElementById('form-register').style.display = 'none';
+        document.getElementById('qr-code-img').src = qrData.qrCode;
+        document.getElementById('form-qrcode').style.display = 'block';
+
+      } catch (e) {
+        showAlert('Erreur lors de l\'inscription', 'error');
+      }
+    }
+
+    // ============================================================
+    // ACTIVATION 2FA — Vérifie le premier code après scan du QR
+    // Si correct, active définitivement le 2FA dans users.json
+    // ============================================================
+    async function confirmSetup2FA() {
+      const code = document.getElementById('setup-2fa-code').value;
+
+      try {
+        const res = await fetch('/api/2fa/verify-setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: pendingUser.id, code })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showAlert(data.error, 'error');
+          return;
+        }
+
+        // 2FA activé avec succès → retour à la page de connexion
+        showAlert('2FA activé ! Vous pouvez vous connecter.', 'success');
+        document.getElementById('form-qrcode').style.display = 'none';
+        showTab('login');
+
+      } catch (e) {
+        showAlert('Erreur lors de la vérification', 'error');
+      }
+    }
+
+    // ---- Redirige vers la bonne interface selon le rôle ----
+    function redirect(role) {
+      if (role === 'patient') {
+        window.location.href = '/patient.html';
+      } else {
+        window.location.href = '/medecin.html';
+      }
+    }
+  </script>
+</body>
+</html>

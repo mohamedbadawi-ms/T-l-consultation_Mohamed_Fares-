@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Badawi&Co — Patient</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Barre de navigation commune à toutes les pages connectées -->
+  <nav class="navbar">
+    <h1>BADAWI<span>&Co</span></h1>
+    <!-- Nom du patient connecté — rempli dynamiquement par le JavaScript -->
+    <span id="user-name">Patient</span>
+    <!-- logout() vide le sessionStorage et redirige vers la page de connexion -->
+    <button class="btn-logout" onclick="logout()">Déconnexion</button>
+  </nav>
+
+  <div class="container">
+
+    <!-- ================================================
+         SECTION 1 : Annuaire des médecins
+         Affichée par défaut quand le patient arrive sur sa page
+         Cachée quand le patient lance une consultation
+         (voir startConsultation() dans app.js)
+         ================================================ -->
+    <div id="annuaire-section">
+      <div class="card">
+        <h2>👨‍⚕️ Choisir un médecin</h2>
+        <!-- Liste des médecins — remplie dynamiquement par loadMedecins()
+             Affiche "Chargement..." par défaut en attendant la réponse du serveur -->
+        <div class="medecin-list" id="medecin-list">
+          <p>Chargement...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================
+         SECTION 2 : Zone de téléconsultation
+         Cachée par défaut (classe consultation-area sans active)
+         Affichée quand le patient clique "Consulter"
+         La classe "active" est ajoutée par startConsultation() dans app.js
+         ================================================ -->
+    <div id="consultation-section" class="consultation-area">
+      <div class="card">
+        <h2>📹 Téléconsultation en cours</h2>
+
+        <!-- Barre de statut de la connexion WebRTC
+             Couleurs gérées par style.css :
+             - connecting = jaune (en cours)
+             - connected  = vert (établie)
+             - error      = rouge (problème)
+             Mise à jour par setStatus() dans app.js -->
+        <div class="status-bar connecting" id="status-bar">
+          <div class="status-dot"></div>
+          <span id="status-text">Connexion en cours...</span>
+        </div>
+
+        <!-- Grille vidéo — deux flux côte à côte -->
+        <div class="video-grid">
+          <div class="video-box">
+            <!-- Flux local (caméra du patient)
+                 autoplay = lecture automatique dès que le flux est disponible
+                 muted = pas de retour audio (évite l'écho)
+                 playsinline = nécessaire sur iOS pour éviter le plein écran forcé -->
+            <video id="local-video" autoplay muted playsinline></video>
+            <div class="video-label">Vous (patient)</div>
+          </div>
+          <div class="video-box">
+            <!-- Flux distant (caméra du médecin)
+                 srcObject rempli par peerConnection.ontrack dans app.js
+                 Non muted car on veut entendre le médecin -->
+            <video id="remote-video" autoplay playsinline></video>
+            <div class="video-label">Médecin</div>
+          </div>
+        </div>
+
+        <!-- Panneau du capteur simulé
+             Les valeurs sont mises à jour toutes les 2 secondes
+             par la fonction startCapteur() dans app.js
+             id="card-fc" permet d'ajouter la classe "alerte" si FC anormale
+             (tachycardie > 100 bpm ou bradycardie < 60 bpm) -->
+        <div class="capteur-panel" id="capteur-panel">
+          <div class="capteur-card" id="card-fc">
+            <div class="label">Fréquence cardiaque</div>
+            <!-- id="val-fc" = cible mise à jour par startCapteur() -->
+            <div class="value" id="val-fc">--</div>
+            <div class="unit">bpm</div>
+          </div>
+          <div class="capteur-card">
+            <div class="label">Température</div>
+            <div class="value" id="val-temp">--</div>
+            <div class="unit">°C</div>
+          </div>
+          <div class="capteur-card">
+            <div class="label">SpO₂</div>
+            <!-- SpO₂ = Saturation pulsée en oxygène
+                 Mesure le pourcentage d'hémoglobine saturée en O2
+                 Normale : 95-100% -->
+            <div class="value" id="val-spo2">--</div>
+            <div class="unit">%</div>
+          </div>
+        </div>
+
+        <!-- Bouton de fin de consultation
+             endCall() dans app.js :
+             - arrête le capteur
+             - ferme la connexion WebRTC
+             - arrête la caméra/micro
+             - génère automatiquement le FHIR -->
+        <div class="controls">
+          <button class="btn btn-danger" onclick="endCall()">🔴 Terminer la consultation</button>
+        </div>
+      </div>
+
+      <!-- ================================================
+           SECTION FHIR
+           Cachée par défaut, affichée automatiquement
+           en fin de consultation via endCall() → genererFHIR()
+           Contient le JSON de la ressource Observation HL7 FHIR R4
+           ================================================ -->
+      <div class="card" id="fhir-section" style="display:none">
+        <h2>📋 Ressource FHIR (Observation)</h2>
+        <p style="font-size:0.85rem; color:#718096; margin-bottom:12px">
+          Les données du capteur sont converties en ressource FHIR de type
+          <strong>Observation</strong>, avec les codes LOINC standardisés.
+        </p>
+        <!-- <pre> conserve le formatage du JSON (indentation, sauts de ligne)
+             Rempli par JSON.stringify() dans genererFHIR() de app.js -->
+        <pre class="fhir-output" id="fhir-output"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chargement de Socket.IO depuis le serveur Node.js
+       Doit être chargé AVANT app.js car app.js utilise io() -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- app.js contient toute la logique WebRTC, capteur et FHIR
+       "user" y est déclaré — utilisé dans ce script ci-dessous -->
+  <script src="app.js"></script>
+
+  <script>
+    // Vérifie que l'utilisateur est connecté et a bien le rôle patient
+    // Si non (accès direct à l'URL sans connexion) → redirige vers login
+    if (!user || user.role !== 'patient') window.location.href = '/';
+
+    // Affiche le prénom et nom du patient dans la navbar
+    document.getElementById('user-name').textContent = user.prenom + ' ' + user.nom;
+
+    // ============================================================
+    // CHARGEMENT DE L'ANNUAIRE DES MÉDECINS
+    // Appelle GET /api/medecins et génère les cartes médecin dynamiquement
+    // ============================================================
+    async function loadMedecins() {
+      try {
+        // Requête GET au serveur pour récupérer la liste des médecins
+        // Le serveur filtre users.json et retourne uniquement les rôle="medecin"
+        const res = await fetch('/api/medecins');
+        const medecins = await res.json();
+        const list = document.getElementById('medecin-list');
+        list.innerHTML = ''; // Vide le "Chargement..." initial
+
+        if (medecins.length === 0) {
+          list.innerHTML = '<p>Aucun médecin disponible.</p>';
+          return;
+        }
+
+        // Crée une carte HTML pour chaque médecin
+        medecins.forEach(m => {
+          // createElement crée un nouvel élément div en mémoire
+          const card = document.createElement('div');
+          card.className = 'medecin-card';
+
+          // innerHTML remplit la carte avec le nom, la spécialité
+          // et un bouton qui appelle startConsultation(id) avec l'ID du médecin
+          // startConsultation() est défini dans app.js
+          card.innerHTML = `
+            <div class="medecin-info">
+              <div class="name">Dr. ${m.prenom} ${m.nom}</div>
+              <div class="specialite">${m.specialite}</div>
+            </div>
+            <button class="btn btn-success" onclick="startConsultation(${m.id})">
+              📹 Consulter
+            </button>
+          `;
+          // Ajoute la carte dans la liste affichée
+          list.appendChild(card);
+        });
+      } catch(e) {
+        // En cas d'erreur réseau ou serveur — affiche un message d'erreur
+        document.getElementById('medecin-list').innerHTML =
+          '<p style="color:red">Erreur de chargement : ' + e.message + '</p>';
+        console.error('Erreur loadMedecins:', e);
+      }
+    }
+
+    // Lance le chargement de l'annuaire dès que la page est prête
+    loadMedecins();
+
+    // Déconnexion : vide le sessionStorage et redirige vers login
+    function logout() {
+      sessionStorage.clear();
+      window.location.href = '/';
+    }
+  </script>
+</body>
+</html>
